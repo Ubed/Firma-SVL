@@ -65,6 +65,15 @@
       border: 2px solid #d4af37;
       letter-spacing: 0.4px;
       flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .fck-crest img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      padding: 2px;
+      display: block;
     }
 
     .fck-title {
@@ -102,8 +111,16 @@
       align-items: center;
       overflow: hidden;
       padding: 0 6px;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: pan-y;
       mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%);
       -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%);
+    }
+
+    .fck-viewport.is-dragging {
+      cursor: grabbing;
     }
 
     .fck-track {
@@ -111,17 +128,7 @@
       align-items: center;
       gap: 10px;
       width: max-content;
-      animation: fck-scroll 65s linear infinite;
       will-change: transform;
-    }
-
-    .fck-viewport:hover .fck-track {
-      animation-play-state: paused;
-    }
-
-    @keyframes fck-scroll {
-      0% { transform: translateX(0); }
-      100% { transform: translateX(-50%); }
     }
 
     /* Tarjeta de jugador */
@@ -240,6 +247,7 @@
       object-fit: contain;
       object-position: bottom center;
       display: block;
+      -webkit-user-drag: none;
     }
 
     /* Contenedor de información */
@@ -250,7 +258,6 @@
       text-align: center;
     }
 
-    /* Cuando hay foto, añadimos un sutil degradado de fondo para legibilidad */
     .player-card.has-photo .player-info {
       background: linear-gradient(0deg, rgba(255,255,255,0.95) 45%, rgba(255,255,255,0.85) 75%, transparent 100%);
       padding: 4px 2px 2px;
@@ -334,16 +341,24 @@
   <div class="fck-widget">
     <header class="fck-header">
       <div class="fck-brand">
-        <div class="fck-crest">FCK</div>
+        <div class="fck-crest">
+          <img
+            src="https://img.a.transfermarkt.technology/wappen/smallquad/190.png"
+            alt="FC København"
+            loading="eager"
+            referrerpolicy="no-referrer"
+            onerror="this.replaceWith(Object.assign(document.createElement('span'), { textContent: 'FCK' }))"
+          />
+        </div>
         <div>
           <div class="fck-title">FC KØBENHAVN</div>
           <div class="fck-subtitle" id="fck-subtitle">CARGANDO PLANTILLA...</div>
         </div>
       </div>
-      <div class="fck-motto">UBED</div>
+      <div class="fck-motto">BYERNES HOLD</div>
     </header>
 
-    <main class="fck-viewport">
+    <main class="fck-viewport" id="fck-viewport">
       <div class="fck-track" id="fck-track"></div>
     </main>
 
@@ -352,7 +367,7 @@
         <span class="status-dot" id="status-dot"></span>
         <span id="status-text">Parken Stadium · København</span>
       </div>
-      <div>Pasa el ratón para pausar</div>
+      <div>Arrastra o pasa el ratón para pausar</div>
     </footer>
   </div>
 
@@ -451,26 +466,27 @@ H_Abdelkarim  18 egy  1  1  6 12 20 100 366 508  81   0   0    0   0   0   0   0
       return players;
     }
 
-    function createCardHTML(p) {
-      const photoFileName = p.rawName.toLowerCase();
-      const photoPath = `fotos/${photoFileName}.jpg`;
-
-      // Creamos un ID único para gestionar el onerror de esta imagen
-      const imgId = `img-${p.rawName}`;
+    function createCardHTML(p, idx) {
+      const uid = `${p.rawName}-${idx}`;
+      const base = `fotos/${p.rawName.toLowerCase()}`;
 
       return `
-        <div class="player-card ${p.isOut ? "injured" : ""}" id="card-${p.rawName}">
+        <div class="player-card ${p.isOut ? "injured" : ""}" id="card-${uid}">
           ${p.isOut ? `<span class="badge-inj">Baja</span>` : ""}
           <div class="card-top">
             <span class="badge-pos pos-${p.pos}">${p.pos}</span>
             <span class="badge-ovr">${p.ovrLabel} ${p.ovr}</span>
           </div>
 
-          <!-- Contenedor con foto (ocupa el 90% alineada abajo) -->
-          <div class="avatar-photo-bg" id="avatar-container-${p.rawName}">
-            <img id="${imgId}" src="${photoPath}" alt="${p.displayName}" loading="lazy"
-                 onload="document.getElementById('card-${p.rawName}').classList.add('has-photo')"
-                 onerror="handleImageError('${p.rawName}', '${p.initials}')" />
+          <div class="avatar-photo-bg" id="avatar-container-${uid}">
+            <img
+              src="${base}.jpg"
+              alt="${p.displayName}"
+              loading="eager"
+              data-exts="png,jpeg,webp"
+              onload="document.getElementById('card-${uid}')?.classList.add('has-photo')"
+              onerror="handleImageError(this, '${uid}', '${base}', '${p.initials}')"
+            />
           </div>
 
           <div class="player-info">
@@ -482,12 +498,19 @@ H_Abdelkarim  18 egy  1  1  6 12 20 100 366 508  81   0   0    0   0   0   0   0
       `;
     }
 
-    // Si la imagen falla, transformamos el contenedor al círculo tradicional centrado
-    window.handleImageError = function(rawName, initials) {
-      const container = document.getElementById(`avatar-container-${rawName}`);
-      const card = document.getElementById(`card-${rawName}`);
-      if (container && card) {
-        card.classList.remove("has-photo");
+    window.handleImageError = function(img, uid, base, initials) {
+      const rest = (img.dataset.exts || "").split(",").filter(Boolean);
+      if (rest.length) {
+        const nextExt = rest.shift();
+        img.dataset.exts = rest.join(",");
+        img.src = `${base}.${nextExt}`;
+        return;
+      }
+
+      const container = document.getElementById(`avatar-container-${uid}`);
+      const card = document.getElementById(`card-${uid}`);
+      if (card) card.classList.remove("has-photo");
+      if (container) {
         container.outerHTML = `
           <div class="avatar-circle">
             <span class="avatar-initials">${initials}</span>
@@ -496,7 +519,91 @@ H_Abdelkarim  18 egy  1  1  6 12 20 100 366 508  81   0   0    0   0   0   0   0
       }
     };
 
+    function setupCarouselControls(viewport, track, playerCount) {
+      let offset = 0;
+      let isHovering = false;
+      let isDragging = false;
+      let dragStartX = 0;
+      let dragStartOffset = 0;
+      let lastTime = performance.now();
+      const speedPxPerSec = Math.max(22, Math.min(48, playerCount * 1.4));
+
+      function getLoopWidth() {
+        return track.scrollWidth / 2;
+      }
+
+      function normalizeOffset() {
+        const loopW = getLoopWidth();
+        if (loopW <= 0) return;
+        offset = ((offset % loopW) + loopW) % loopW;
+      }
+
+      function applyTransform() {
+        normalizeOffset();
+        track.style.transform = `translate3d(${-offset}px, 0, 0)`;
+      }
+
+      viewport.addEventListener("pointerenter", () => {
+        isHovering = true;
+      });
+
+      viewport.addEventListener("pointerleave", () => {
+        isHovering = false;
+      });
+
+      viewport.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        isDragging = true;
+        dragStartX = e.clientX;
+        dragStartOffset = offset;
+        viewport.classList.add("is-dragging");
+        viewport.setPointerCapture(e.pointerId);
+      });
+
+      viewport.addEventListener("pointermove", (e) => {
+        if (!isDragging) return;
+        const deltaX = e.clientX - dragStartX;
+        offset = dragStartOffset - deltaX;
+        applyTransform();
+      });
+
+      const endDrag = (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        viewport.classList.remove("is-dragging");
+        if (e && viewport.hasPointerCapture(e.pointerId)) {
+          viewport.releasePointerCapture(e.pointerId);
+        }
+      };
+
+      viewport.addEventListener("pointerup", endDrag);
+      viewport.addEventListener("pointercancel", endDrag);
+
+      viewport.addEventListener("wheel", (e) => {
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (delta === 0) return;
+        e.preventDefault();
+        offset += delta;
+        applyTransform();
+      }, { passive: false });
+
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (!isHovering && !isDragging && getLoopWidth() > 0) {
+          offset += speedPxPerSec * dt;
+          applyTransform();
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    }
+
     function renderCarousel(players, fromDropbox) {
+      const viewport = document.getElementById("fck-viewport");
       const track = document.getElementById("fck-track");
       const subtitle = document.getElementById("fck-subtitle");
       const dot = document.getElementById("status-dot");
@@ -512,11 +619,10 @@ H_Abdelkarim  18 egy  1  1  6 12 20 100 366 508  81   0   0    0   0   0   0   0
         statusText.textContent = "Parken Stadium · Modo respaldo local";
       }
 
-      const cardsHTML = players.map(createCardHTML).join("");
-      track.innerHTML = cardsHTML + cardsHTML;
+      const doubled = [...players, ...players];
+      track.innerHTML = doubled.map((p, i) => createCardHTML(p, i)).join("");
 
-      const durationSec = Math.max(25, Math.round(players.length * 2.6));
-      track.style.animationDuration = `${durationSec}s`;
+      setupCarouselControls(viewport, track, players.length);
     }
 
     async function init() {
