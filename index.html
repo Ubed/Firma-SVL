@@ -19,6 +19,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
 
+
     .fck-widget {
       position: relative;
       width: 100%;
@@ -420,27 +421,33 @@ H_Abdelkarim  18 egy  1  1  6 12 20 100 366 508  81   0   0    0   0   0   0   0
     }
 
     function createCardHTML(p) {
-      const photoUrl = PHOTO_MAP[p.rawName] || "";
-      const avatarContent = photoUrl
-        ? `<img src="${photoUrl}" alt="${p.displayName}" loading="lazy" onerror="this.outerHTML='<span class=&quot;avatar-initials&quot;>${p.initials}</span>'" />`
-        : `<span class="avatar-initials">${p.initials}</span>`;
+  // Convierte "Diant_Ramaj" -> "fotos/diant_ramaj.jpg"
+  const fileName = p.rawName.toLowerCase();
+  const photoUrl = `fotos/${fileName}.jpg`;
 
-      return `
-        <div class="player-card ${p.isOut ? "injured" : ""}" title="${p.displayName} (${p.pos} ${p.ovr})">
-          ${p.isOut ? `<span class="badge-inj">Baja</span>` : ""}
-          <div class="card-top">
-            <span class="badge-pos pos-${p.pos}">${p.pos}</span>
-            <span class="badge-ovr">${p.ovrLabel} ${p.ovr}</span>
-          </div>
-          <div class="avatar-wrap">${avatarContent}</div>
-          <div class="player-info">
-            <div class="player-name">${p.displayName}</div>
-            <div class="player-meta">${p.age} años · ${p.nat}</div>
-          </div>
-          <div class="player-stats">${p.statText}</div>
-        </div>
-      `;
-    }
+  const avatarContent = `
+    <img src="${photoUrl}"
+         alt="${p.displayName}"
+         loading="lazy"
+         onerror="this.outerHTML='<span class=&quot;avatar-initials&quot;>${p.initials}</span>'" />
+  `;
+
+  return `
+    <div class="player-card ${p.isOut ? "injured" : ""}" title="${p.displayName} (${p.pos} ${p.ovr})">
+      ${p.isOut ? `<span class="badge-inj">Baja</span>` : ""}
+      <div class="card-top">
+        <span class="badge-pos pos-${p.pos}">${p.pos}</span>
+        <span class="badge-ovr">${p.ovrLabel} ${p.ovr}</span>
+      </div>
+      <div class="avatar-wrap">${avatarContent}</div>
+      <div class="player-info">
+        <div class="player-name">${p.displayName}</div>
+        <div class="player-meta">${p.age} años · ${p.nat}</div>
+      </div>
+      <div class="player-stats">${p.statText}</div>
+    </div>
+  `;
+}
 
     function renderCarousel(players, fromDropbox) {
       const track = document.getElementById("fck-track");
