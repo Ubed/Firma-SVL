@@ -19,7 +19,6 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
 
-
     .fck-widget {
       position: relative;
       width: 100%;
@@ -142,6 +141,7 @@
       justify-content: space-between;
       flex-shrink: 0;
       transition: transform 0.2s ease, border-color 0.2s ease;
+      overflow: hidden;
     }
 
     .player-card:hover {
@@ -155,6 +155,8 @@
     }
 
     .card-top {
+      position: relative;
+      z-index: 10;
       width: 100%;
       display: flex;
       align-items: center;
@@ -195,9 +197,11 @@
       border-radius: 3px;
       text-transform: uppercase;
       letter-spacing: 0.3px;
+      z-index: 10;
     }
 
-    .avatar-wrap {
+    /* ESTILO SIN FOTO: Círculo tradicional */
+    .avatar-circle {
       width: 58px;
       height: 58px;
       border-radius: 50%;
@@ -206,16 +210,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
-      flex-shrink: 0;
+      margin: auto 0;
       box-shadow: 0 3px 8px rgba(0, 28, 88, 0.25);
-    }
-
-    .avatar-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
     }
 
     .avatar-initials {
@@ -225,9 +221,45 @@
       letter-spacing: 0.5px;
     }
 
+    /* ESTILO CON FOTO: Ocupa el 90% de la tarjeta alineado abajo */
+    .avatar-photo-bg {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 90%;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      z-index: 1;
+    }
+
+    .avatar-photo-bg img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: bottom center;
+      display: block;
+    }
+
+    /* Contenedor de información */
     .player-info {
+      position: relative;
+      z-index: 10;
       width: 100%;
       text-align: center;
+    }
+
+    /* Cuando hay foto, añadimos un sutil degradado de fondo para legibilidad */
+    .player-card.has-photo .player-info {
+      background: linear-gradient(0deg, rgba(255,255,255,0.95) 45%, rgba(255,255,255,0.85) 75%, transparent 100%);
+      padding: 4px 2px 2px;
+      border-radius: 0 0 6px 6px;
+      margin-top: auto;
+    }
+
+    .player-card.has-photo.injured .player-info {
+      background: linear-gradient(0deg, rgba(255,245,245,0.96) 45%, rgba(255,245,245,0.85) 75%, transparent 100%);
     }
 
     .player-name {
@@ -237,16 +269,20 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
     }
 
     .player-meta {
       font-size: 8.5px;
-      color: #4d628a;
-      font-weight: 600;
+      color: #3b4e72;
+      font-weight: 700;
       margin-top: 1px;
+      text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
     }
 
     .player-stats {
+      position: relative;
+      z-index: 10;
       width: 100%;
       background: #dfe9fb;
       border-radius: 4px;
@@ -258,6 +294,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
     }
 
     .player-card.injured .player-stats {
@@ -303,7 +340,7 @@
           <div class="fck-subtitle" id="fck-subtitle">CARGANDO PLANTILLA...</div>
         </div>
       </div>
-      <div class="fck-motto">Ubed</div>
+      <div class="fck-motto">UBED</div>
     </header>
 
     <main class="fck-viewport">
@@ -320,16 +357,10 @@
   </div>
 
   <script>
-    // 1. URL directa de tu Dropbox con raw=1 para leer el archivo en crudo
+    // 1. URL directa de Dropbox con raw=1
     const DROPBOX_URL = "https://dl.dropbox.com/scl/fi/o1ffnvvxxg0k5no6ou1ph/kob.txt?rlkey=a2zuc1h6svft0kxnj05kb0hqf&st=gct5t3wz&raw=1";
 
-    // 2. Añade aquí las URLs de las fotos de perfil usando el nombre exacto de kob.txt
-    const PHOTO_MAP = {
-      // "Diant_Ramaj": "https://ejemplo.com/ramaj.jpg",
-      // "Ansu_Fati": "fotos/ansu_fati.png",
-    };
-
-    // 3. Datos de respaldo en caso de que el navegador bloquee Dropbox por CORS
+    // 2. Respaldo local
     const FALLBACK_TXT = `
 Name         Age Nat St Tk Ps Sh Ag KAb TAb PAb SAb Gam Sub  Min Mom Sav Con Ktk Kps Sht Gls Ass  DP Inj Sus Fit
 ----------------------------------------------------------------------------------------------------------------
@@ -421,33 +452,49 @@ H_Abdelkarim  18 egy  1  1  6 12 20 100 366 508  81   0   0    0   0   0   0   0
     }
 
     function createCardHTML(p) {
-  // Convierte "Diant_Ramaj" -> "fotos/diant_ramaj.jpg"
-  const fileName = p.rawName.toLowerCase();
-  const photoUrl = `fotos/${fileName}.jpeg`;
+      const photoFileName = p.rawName.toLowerCase();
+      const photoPath = `fotos/${photoFileName}.jpg`;
 
-  const avatarContent = `
-    <img src="${photoUrl}"
-         alt="${p.displayName}"
-         loading="lazy"
-         onerror="this.outerHTML='<span class=&quot;avatar-initials&quot;>${p.initials}</span>'" />
-  `;
+      // Creamos un ID único para gestionar el onerror de esta imagen
+      const imgId = `img-${p.rawName}`;
 
-  return `
-    <div class="player-card ${p.isOut ? "injured" : ""}" title="${p.displayName} (${p.pos} ${p.ovr})">
-      ${p.isOut ? `<span class="badge-inj">Baja</span>` : ""}
-      <div class="card-top">
-        <span class="badge-pos pos-${p.pos}">${p.pos}</span>
-        <span class="badge-ovr">${p.ovrLabel} ${p.ovr}</span>
-      </div>
-      <div class="avatar-wrap">${avatarContent}</div>
-      <div class="player-info">
-        <div class="player-name">${p.displayName}</div>
-        <div class="player-meta">${p.age} años · ${p.nat}</div>
-      </div>
-      <div class="player-stats">${p.statText}</div>
-    </div>
-  `;
-}
+      return `
+        <div class="player-card ${p.isOut ? "injured" : ""}" id="card-${p.rawName}">
+          ${p.isOut ? `<span class="badge-inj">Baja</span>` : ""}
+          <div class="card-top">
+            <span class="badge-pos pos-${p.pos}">${p.pos}</span>
+            <span class="badge-ovr">${p.ovrLabel} ${p.ovr}</span>
+          </div>
+
+          <!-- Contenedor con foto (ocupa el 90% alineada abajo) -->
+          <div class="avatar-photo-bg" id="avatar-container-${p.rawName}">
+            <img id="${imgId}" src="${photoPath}" alt="${p.displayName}" loading="lazy"
+                 onload="document.getElementById('card-${p.rawName}').classList.add('has-photo')"
+                 onerror="handleImageError('${p.rawName}', '${p.initials}')" />
+          </div>
+
+          <div class="player-info">
+            <div class="player-name">${p.displayName}</div>
+            <div class="player-meta">${p.age} años · ${p.nat}</div>
+            <div class="player-stats">${p.statText}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Si la imagen falla, transformamos el contenedor al círculo tradicional centrado
+    window.handleImageError = function(rawName, initials) {
+      const container = document.getElementById(`avatar-container-${rawName}`);
+      const card = document.getElementById(`card-${rawName}`);
+      if (container && card) {
+        card.classList.remove("has-photo");
+        container.outerHTML = `
+          <div class="avatar-circle">
+            <span class="avatar-initials">${initials}</span>
+          </div>
+        `;
+      }
+    };
 
     function renderCarousel(players, fromDropbox) {
       const track = document.getElementById("fck-track");
@@ -465,11 +512,9 @@ H_Abdelkarim  18 egy  1  1  6 12 20 100 366 508  81   0   0    0   0   0   0   0
         statusText.textContent = "Parken Stadium · Modo respaldo local";
       }
 
-      // Duplicamos las tarjetas para que el bucle sea infinito y sin saltos
       const cardsHTML = players.map(createCardHTML).join("");
       track.innerHTML = cardsHTML + cardsHTML;
 
-      // Ajusta la duración para mantener velocidad uniforme según nº de jugadores
       const durationSec = Math.max(25, Math.round(players.length * 2.6));
       track.style.animationDuration = `${durationSec}s`;
     }
